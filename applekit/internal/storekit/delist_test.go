@@ -31,7 +31,7 @@ func TestLookupMetadataUsesOneBatch(t *testing.T) {
 }
 
 // An unknown storefront falls back to the US store so a catalog refresh still loads.
-func TestUnknownCountryFallsBackToUSStore(t *testing.T) {
+func TestUnknownCountryFallsBackToUsStore(t *testing.T) {
 	session, backend := catalogBackend(t, applebackemu.InMemory,
 		lookupStep(t, "us", []int64{1}, `{"results":[{"trackId":1,"fileSizeBytes":"10"}]}`),
 	)

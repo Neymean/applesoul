@@ -99,6 +99,9 @@ func (a *Server) Handler() http.Handler {
 			packages.ServeHTTP(w, r)
 			return
 		}
+		if !a.cfg.Public && r.Method == http.MethodPost && r.URL.Path == "/api/library/astra-upload" {
+			http.NewResponseController(w).SetWriteDeadline(time.Now().Add(46 * time.Minute))
+		}
 		front.ServeHTTP(w, r)
 	}))
 }

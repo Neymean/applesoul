@@ -30,11 +30,17 @@ func TestLookupMetadataUsesOneBatch(t *testing.T) {
 	}
 }
 
-func TestUnknownCountryDoesNotFallBackToAnotherStore(t *testing.T) {
-	session, _ := catalogBackend(t, applebackemu.InMemory)
-	client := session.Client
-	if _, err := lookupStoreApps(context.Background(), client, "", []int64{1}, nil); err == nil {
-		t.Fatal("unknown country silently queried another store")
+// An unknown storefront falls back to the US store so a catalog refresh still loads.
+func TestUnknownCountryFallsBackToUSStore(t *testing.T) {
+	session, backend := catalogBackend(t, applebackemu.InMemory,
+		lookupStep(t, "us", []int64{1}, `{"results":[{"trackId":1,"fileSizeBytes":"10"}]}`),
+	)
+	apps, err := lookupStoreApps(context.Background(), session.Client, "", []int64{1}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(backend.Requests()) != 1 || len(apps) != 1 {
+		t.Fatal("unknown country did not query the US store", len(backend.Requests()), len(apps))
 	}
 }
 

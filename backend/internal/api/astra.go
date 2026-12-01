@@ -16,8 +16,10 @@ import (
 	"appleseum/backend/internal/wire"
 )
 
-const astraRepository = "Neymean/ipa_download"
-const astraMaxSize = 1_000_000_000
+const (
+	astraRepository = "Neymean/ipa_download"
+	astraMaxSize    = 1_000_000_000
+)
 
 // astraUpload sends one library file directly to an existing GitHub release.
 func (a *Server) astraUpload(r *http.Request, v visit, input wire.Selection) (wire.FileExport, error) {

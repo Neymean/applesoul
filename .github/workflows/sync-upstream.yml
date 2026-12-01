@@ -1,0 +1,75 @@
+name: Sync upstream
+
+# Merges the original project's dev branch into this fork once a day.
+# A clean merge is pushed to dev. A conflict, or upstream changes to
+# workflow files (which the built-in token may not push), fail the run so
+# GitHub emails the owner; then merge by hand.
+
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash -euo pipefail {0}
+
+env:
+  UPSTREAM: https://github.com/hyperion-cs/appleseum.git
+  BRANCH: dev
+
+jobs:
+  sync:
+    if: github.repository == 'Neymean/applesoul'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.BRANCH }}
+          fetch-depth: 0
+
+      - name: Merge upstream
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch --no-tags "$UPSTREAM" "$BRANCH"
+
+          if git merge-base --is-ancestor FETCH_HEAD HEAD; then
+            echo "Already up to date with upstream." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          new=$(git log --oneline HEAD..FETCH_HEAD)
+          if ! git merge --no-edit -m "Merge upstream hyperion-cs/appleseum $BRANCH" FETCH_HEAD; then
+            {
+              echo "### Upstream changes conflict with this fork"
+              echo "Merge them by hand. Conflicting files:"
+              git diff --name-only --diff-filter=U | sed 's/^/- /'
+              echo
+              echo "New upstream commits:"
+              echo '```'
+              echo "$new"
+              echo '```'
+            } | tee -a "$GITHUB_STEP_SUMMARY"
+            git merge --abort
+            exit 1
+          fi
+
+          if ! git push origin "HEAD:$BRANCH"; then
+            echo "### Push failed; upstream may have changed workflow files. Merge by hand." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          {
+            echo "### Merged upstream changes"
+            echo '```'
+            echo "$new"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"

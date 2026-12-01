@@ -1537,6 +1537,31 @@ func TestExportRejectsUnfinishedApps(t *testing.T) {
 	h.request(t, "POST", "/api/library/export", wire.Selection{Ids: []string{jobs.Items[0].Id}}, 409, nil)
 }
 
+func TestExportSkipsUnfinishedApps(t *testing.T) {
+	h := launch(t, t.TempDir(), nil)
+	defer h.close()
+	h.login(t, "transfer")
+	h.refresh(t)
+	h.request(t, "POST", "/api/downloads", wire.DownloadRequest{Selection: wire.Selection{Ids: []string{"1"}}}, 202, nil)
+	h.waitDone(t, 1)
+	h.request(t, "POST", "/api/downloads", wire.DownloadRequest{Selection: wire.Selection{Ids: []string{"32"}}}, 202, nil)
+	var export wire.FileExport
+	h.request(t, "POST", "/api/library/export", wire.Selection{Filter: &wire.Filter{}}, 201, &export)
+	response, err := h.client.Get(h.http.URL + export.Url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.Copy(io.Discard, response.Body); err != nil {
+		t.Fatal(err)
+	}
+	response.Body.Close()
+	_, params, err := mime.ParseMediaType(response.Header.Get("Content-Disposition"))
+	// Only the finished app is exported, so it comes as a single IPA.
+	if response.StatusCode != 200 || err != nil || !strings.HasSuffix(params["filename"], ".ipa") {
+		t.Fatal("export did not skip the unfinished app", response.StatusCode, params)
+	}
+}
+
 func TestDeleteSharedSelectionKeepsWholeGroup(t *testing.T) {
 	dir := t.TempDir()
 	h := launch(t, dir, nil)

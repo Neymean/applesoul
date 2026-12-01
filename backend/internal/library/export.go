@@ -43,18 +43,22 @@ func (s *Service) exportFiles(ctx context.Context, scope db.Scope, input wire.Se
 	if len(entries) == 0 {
 		return nil, fault.InvalidSelection
 	}
-	ids := make([]string, len(entries))
-	for i, entry := range entries {
-		if entry.Status != wire.Done {
-			return nil, fault.ActionUnavailable
+	// Unfinished or failed files are skipped, so one bad entry does not block
+	// exporting the rest of a large selection.
+	ids := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		if entry.Status == wire.Done {
+			ids = append(ids, entry.Id)
 		}
-		ids[i] = entry.Id
+	}
+	if len(ids) == 0 {
+		return nil, fault.ActionUnavailable
 	}
 	records, err := s.db.ExportRecords(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
-	if len(records) != len(entries) {
+	if len(records) != len(ids) {
 		return nil, fault.NotFound
 	}
 	files := make([]ExportFile, len(records))

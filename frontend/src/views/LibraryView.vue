@@ -195,7 +195,7 @@ watch(
 )
 
 function exportSelected() {
-  if (!list.canShare) return
+  if (!list.canExport) return
   return run(async () => {
     const { url } = await api.post<FileExport>('/library/export', selection())
     if (!alive()) return
@@ -403,11 +403,11 @@ function cancelDownload(id: string) {
         </MenuButton>
         <MenuButton
           icon="download"
-          :disabled="busy || !list.canShare"
+          :disabled="busy || !list.canExport"
           :busy="busyTask === 'export'"
           @click="exportSelected"
         >
-          {{ list.marked.size > 1 ? t.exportZip : t.exportIpa }}
+          {{ list.exportableCount > 1 ? t.exportZip : t.exportIpa }}
         </MenuButton>
         <MenuButton
           icon="trash"

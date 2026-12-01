@@ -80,6 +80,11 @@ export function useLibrary(
   const canShare = computed(
     () => list.marked.value.size > 0 && selectedIds().every((id) => !local(id) && ready.has(id)),
   )
+  // Export skips unfinished files, so one ready file is enough.
+  const exportableCount = computed(
+    () => selectedIds().filter((id) => !local(id) && ready.has(id)).length,
+  )
+  const canExport = computed(() => exportableCount.value > 0)
   const canManage = computed(
     () =>
       list.marked.value.size > 0 &&
@@ -126,6 +131,8 @@ export function useLibrary(
     mine: list.filter,
     canFilterMine,
     canShare,
+    canExport,
+    exportableCount,
     canManage,
     canSelect: (_: LibraryItem) => true,
     selectedIds,

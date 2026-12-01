@@ -32,7 +32,7 @@ Applesoul consists of a [server component](https://en.wikipedia.org/wiki/Web_ser
 > [!NOTE]
 > <a name="2.1-ish-notes" /> When running Applesoul's server component on an iPhone/iPad through iSH:
 > - Make sure Airplane Mode and your [VPN](https://en.wikipedia.org/wiki/Virtual_private_network) are off before starting Applesoul and remain off while it is running;
-> - To run in the background, Applesoul uses [iSH's standard location-based mechanism](https://github.com/ish-app/ish/wiki/Running-in-background) (the utility does not use location data in any way, which you can verify in the [source code](backend/cmd/applesoul/ish.go)). Allow location and Local Network access if prompted; even with these permissions, the OS may stop iSH after a while;
+> - To run in the background, Applesoul uses [iSH's standard location-based mechanism](https://github.com/ish-app/ish/wiki/Running-in-background) (the utility does not use location data in any way, which you can verify in the [source code](backend/cmd/appleseum/ish.go)). Allow location and Local Network access if prompted; even with these permissions, the OS may stop iSH after a while;
 > - In this mode, the utility may run more slowly due to [emulation](https://en.wikipedia.org/wiki/Emulator) of 32-bit x86 code (`linux/386`).
 
 ### <a name="2.1.1-two-devices" /> [2.1.1.](#2.1.1-two-devices) Local mode: two devices

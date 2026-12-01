@@ -70,7 +70,7 @@ func (f *updatingApple) PrepareDownload(_ context.Context, _ int64, id string) (
 	}, nil
 }
 
-func TestRefreshOffersNewBuildAndPreservesSavedIPA(t *testing.T) {
+func TestRefreshOffersNewBuildAndPreservesSavedIpa(t *testing.T) {
 	fake := &updatingApple{fakeApple: &fakeApple{owner: "updates"}, latest: "101"}
 	dir := t.TempDir()
 	if err := os.MkdirAll(dir+"/packages", 0700); err != nil {

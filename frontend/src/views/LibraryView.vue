@@ -204,6 +204,22 @@ function exportSelected() {
   }, 'export')
 }
 
+function sendToAstraStore() {
+  const ids = list.selectedIds()
+  if (props.state.mode.public || ids.length !== 1 || !list.canExport) return
+  const tag = window.prompt('Тег релиза GitHub. IPA будет опубликован вместе с исходными метаданными.')?.trim()
+  if (!tag) return
+  return run(async () => {
+    const { url } = await api.post<FileExport>(
+      '/library/astra-upload?tag=' + encodeURIComponent(tag),
+      { ids, filter: null },
+    )
+    if (!alive()) return
+    window.prompt('IPA загружен. Скопируй ссылку для AstraStore.', url)
+    dialog.value = null
+  }, 'astra-upload')
+}
+
 function requestRemoval() {
   if (chosen() && list.canManage) openDialog('delete')
 }
@@ -408,6 +424,15 @@ function cancelDownload(id: string) {
           @click="exportSelected"
         >
           {{ list.exportableCount > 1 ? t.exportZip : t.exportIpa }}
+        </MenuButton>
+        <MenuButton
+          v-if="!state.mode.public"
+          icon="download"
+          :disabled="busy || !list.canExport || list.marked.size !== 1"
+          :busy="busyTask === 'astra-upload'"
+          @click="sendToAstraStore"
+        >
+          Отправить в AstraStore
         </MenuButton>
         <MenuButton
           icon="trash"

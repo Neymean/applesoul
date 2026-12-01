@@ -83,6 +83,7 @@ func (a *Server) table() []route {
 		{"POST /api/library/selection", Read, reader, noKey, in(http.StatusOK, a.librarySelection)},
 		{"PUT /api/library/imports/{id}", Action, reader, noKey, raw(a.importIpa, nil, wire.Created{})},
 		{"POST /api/library/delete", Action, reader, noKey, in(http.StatusNoContent, a.deleteFiles)},
+		{"POST /api/library/astra-upload", Action, reader, noKey, in(http.StatusCreated, a.astraUpload)},
 		{"POST /api/library/export", Action, reader, noKey, in(http.StatusCreated, a.prepareExport)},
 		{"GET /api/library/exports/{id}", Files, hiddenReader, noKey, raw(a.downloadExport, nil)},
 		{"GET /api/icons/{name}", Read, hiddenReader, noKey, raw(a.icon, nil)},

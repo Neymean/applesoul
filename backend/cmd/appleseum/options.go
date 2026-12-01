@@ -26,7 +26,7 @@ type options struct {
 // parseOptions reads the command line; --help returns flag.ErrHelp.
 func parseOptions(args []string) (options, error) {
 	var o options
-	flags := flag.NewFlagSet(product.Name, flag.ContinueOnError)
+	flags := flag.NewFlagSet(product.Command, flag.ContinueOnError)
 	flags.BoolVar(&o.settings, "settings", false, "enable the settings tab and its API")
 	flags.Var(&o.debug, "debug", "debug mode: web (default when enabled) or raw")
 	flags.BoolVar(&o.public, "public", false, "use separate browser sessions behind an HTTPS reverse proxy")
@@ -111,7 +111,7 @@ func usage(output io.Writer) {
 %s. Even apps delisted from the App Store – install them on iPhone/iPad over your local network, without a cable.
 
 Usage:
-  %[4]s [options]
+  %[7]s [options]
 
 Options:
   --http PORT|IP:PORT
@@ -146,8 +146,8 @@ Options:
     Runtime data directory.
     Linux, Android (Termux) and iOS/iPadOS (iSH) respect an absolute XDG_DATA_HOME.
     The selected absolute path is printed at startup.
-    Default: Windows: %%LOCALAPPDATA%%\%[1]s\data
-             macOS: ~/Library/Application Support/%[1]s
+    Default: Windows: %%LOCALAPPDATA%%\%[8]s\data
+             macOS: ~/Library/Application Support/%[8]s
              Linux, Android (Termux), iOS/iPadOS (iSH): ~/.local/share/%[4]s
 
   --settings
@@ -164,7 +164,7 @@ Options:
     Show this help and exit.
 
 Examples:
-  %[4]s
-  %[4]s --public --http 127.0.0.1:%[5]s
-`, product.DisplayName, product.Version, product.Tagline, product.Name, product.DefaultHttpPort, product.DefaultManifestPort)
+  %[7]s
+  %[7]s --public --http 127.0.0.1:%[5]s
+`, product.DisplayName, product.Version, product.Tagline, product.Name, product.DefaultHttpPort, product.DefaultManifestPort, product.Command, product.DataDisplayName)
 }

@@ -17,10 +17,10 @@ func defaultDataDirectory(platform string, getenv func(string) string) (string, 
 	switch platform {
 	case "windows":
 		variable = "LOCALAPPDATA"
-		parts = []string{product.DisplayName, "data"}
+		parts = []string{product.DataDisplayName, "data"}
 	case "darwin":
 		variable = "HOME"
-		parts = []string{"Library", "Application Support", product.DisplayName}
+		parts = []string{"Library", "Application Support", product.DataDisplayName}
 	default:
 		if base := getenv("XDG_DATA_HOME"); filepath.IsAbs(base) {
 			return filepath.Join(base, product.Name), nil

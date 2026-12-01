@@ -30,7 +30,7 @@ export const ru = {
     operation_unavailable: 'Действие недоступно.',
     session_key_required: 'Не удалось восстановить вход. Войдите заново.',
     browser_storage_unavailable: 'Разрешите хранение данных этого сайта в браузере.',
-    https_required: 'Откройте Appleseum по HTTPS.',
+    https_required: 'Откройте Applesoul по HTTPS.',
     action_unavailable: 'Дождитесь завершения скачивания выбранных приложений.',
     invalid_request: 'Проверьте введённые данные.',
     invalid_credentials: 'Укажите почту или телефон, пароль и корректный код подтверждения.',
@@ -113,7 +113,7 @@ export const en: typeof ru = {
     operation_unavailable: 'This action is unavailable.',
     session_key_required: 'Your sign-in could not be restored. Sign in again.',
     browser_storage_unavailable: 'Allow this site to store data in your browser.',
-    https_required: 'Open Appleseum over HTTPS.',
+    https_required: 'Open Applesoul over HTTPS.',
     action_unavailable: 'Wait for the selected apps to finish downloading.',
     invalid_request: 'Check the entered values.',
     invalid_credentials:

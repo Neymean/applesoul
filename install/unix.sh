@@ -4,7 +4,7 @@
 main() {
   set -eu
 
-  repo=hyperion-cs/appleseum
+  repo=Neymean/applesoul
   fail() { printf '%s\n' "$*" >&2; exit 1; }
   download() {
     if command -v curl >/dev/null 2>&1; then
@@ -45,7 +45,7 @@ main() {
   if [ -z "${APPLESEUM_INSTALL_DIR:-}" ] && [ -n "${TERMUX_VERSION:-}" ] && [ -n "${PREFIX:-}" ]; then
     bin_dir=$PREFIX/bin
   fi
-  dest=$bin_dir/appleseum
+  dest=$bin_dir/applesoul
   if [ -e "$dest" ] && [ ! -f "$dest" ]; then fail "The executable path is not a file: $dest"; fi
   # Installation only replaces the executable. The server migrates its data on startup.
   if [ -f "$dest" ]; then updating=true; else updating=false; fi
@@ -56,7 +56,7 @@ main() {
   trap 'exit 1' HUP INT TERM
 
   if [ -n "${APPLESEUM_VERSION:-}" ]; then
-    release=https://github.com/$repo/releases/download/appleseum-v${APPLESEUM_VERSION#v}
+    release=https://github.com/$repo/releases/download/applesoul-v${APPLESEUM_VERSION#v}
   else
     release=https://github.com/$repo/releases/latest/download
   fi
@@ -64,7 +64,7 @@ main() {
   download "$release/SHA256SUMS" "$tmp_dir/SHA256SUMS" || fail 'Could not download release checksums'
   archive=
   while read -r sum name; do
-    case "$name" in appleseum-v*-"$target".tar.gz) archive=$name expected=$sum ;; esac
+    case "$name" in applesoul-v*-"$target".tar.gz) archive=$name expected=$sum ;; esac
   done <"$tmp_dir/SHA256SUMS"
   case "$archive" in
     '') fail "The release has no archive for $target" ;;
@@ -78,16 +78,16 @@ main() {
   [ "${actual%% *}" = "$expected" ] || fail 'Checksum mismatch; the existing installation was not changed'
 
   mkdir -p "$bin_dir"
-  staged=$(mktemp "$bin_dir/.appleseum.XXXXXX")
-  tar -xzOf "$tmp_dir/archive.tar.gz" appleseum >"$staged" && [ -s "$staged" ] ||
-    fail "Could not extract appleseum from $archive; the existing installation was not changed"
+  staged=$(mktemp "$bin_dir/.applesoul.XXXXXX")
+  tar -xzOf "$tmp_dir/archive.tar.gz" applesoul >"$staged" && [ -s "$staged" ] ||
+    fail "Could not extract applesoul from $archive; the existing installation was not changed"
   chmod 755 "$staged"
   mv -f -- "$staged" "$dest"
   staged=
 
   if [ "$updating" = true ]; then printf 'Updated: %s\n' "$dest"; else printf 'Installed: %s\n' "$dest"; fi
   case ":$PATH:" in
-    *":$bin_dir:"*) run=appleseum ;;
+    *":$bin_dir:"*) run=applesoul ;;
     *)
       run="\"$dest\""
       printf 'Add this directory to PATH in your shell configuration: %s\n' "$bin_dir"

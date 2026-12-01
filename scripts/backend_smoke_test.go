@@ -291,7 +291,7 @@ func mustSmokeMarshal(t *testing.T, value any) []byte {
 
 func TestStandaloneBinary(t *testing.T) {
 	if *smokeBinary == "" {
-		t.Skip("build the executable, then run go test ./scripts -count=1 -args -binary ../build/appleseum")
+		t.Skip("build the executable, then run go test ./scripts -count=1 -args -binary ../build/applesoul")
 	}
 	source := *smokeBinary
 	if runtime.GOOS == "windows" && filepath.Ext(source) == "" {
@@ -337,7 +337,7 @@ func TestStandaloneBinary(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-				if !strings.HasPrefix(header.Get("Content-Type"), "text/html") || !bytes.Contains(body, []byte("<title>Appleseum</title>")) {
+				if !strings.HasPrefix(header.Get("Content-Type"), "text/html") || !bytes.Contains(body, []byte("<title>Applesoul</title>")) {
 					t.Fatalf("%s: invalid HTML response", path)
 				}
 			}
@@ -431,7 +431,7 @@ func TestStandaloneBinary(t *testing.T) {
 			}
 		}
 		output, err := exec.Command(binary, "--help").CombinedOutput()
-		if err != nil || !bytes.Contains(output, []byte("Appleseum v"+snapshot.Version)) {
+		if err != nil || !bytes.Contains(output, []byte("Applesoul v"+snapshot.Version)) {
 			t.Fatalf("help: %v\n%s", err, output)
 		}
 		for _, expected := range []string{

@@ -51,9 +51,9 @@ export const ru = {
   cancel: 'Отмена',
   choose: 'Отметьте приложения в списке.',
   error: 'Не удалось выполнить действие. Повторите попытку.',
-  connectionLost: 'Связь с сервером потеряна. Проверьте, работает ли Appleseum.',
+  connectionLost: 'Связь с сервером потеряна. Проверьте, работает ли Applesoul.',
   ishConnectionLost:
-    'Связь с сервером потеряна. Appleseum работает в iSH: iOS/iPadOS могла приостановить или завершить его работу в фоне. Откройте iSH и проверьте, работает ли сервер.',
+    'Связь с сервером потеряна. Applesoul работает в iSH: iOS/iPadOS могла приостановить или завершить его работу в фоне. Откройте iSH и проверьте, работает ли сервер.',
 }
 
 export const en: typeof ru = {
@@ -108,7 +108,7 @@ export const en: typeof ru = {
   cancel: 'Cancel',
   choose: 'Select apps in the list.',
   error: 'The action could not be completed. Please try again.',
-  connectionLost: 'Connection to the server lost. Check that Appleseum is running.',
+  connectionLost: 'Connection to the server lost. Check that Applesoul is running.',
   ishConnectionLost:
-    'Connection to the server lost. Appleseum runs in iSH: iOS/iPadOS may have suspended or terminated it in the background. Open iSH and check that the server is running.',
+    'Connection to the server lost. Applesoul runs in iSH: iOS/iPadOS may have suspended or terminated it in the background. Open iSH and check that the server is running.',
 }

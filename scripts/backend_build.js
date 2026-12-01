@@ -1,4 +1,4 @@
-import { productName, productVersion } from "../frontend/src/api/types.ts";
+import { productVersion } from "../frontend/src/api/types.ts";
 import { routePaths, routeRedirects } from "../frontend/src/app/routes.ts";
 import { spawnSync } from "node:child_process";
 import {
@@ -137,7 +137,7 @@ try {
       "-trimpath",
       `-ldflags=-s -w -X appleseum/backend/internal/product.Version=${version}`,
       "-o",
-      join(build, productName + (windows ? ".exe" : "")),
+      join(build, "applesoul" + (windows ? ".exe" : "")),
       "./backend/cmd/appleseum",
     ]);
   }

@@ -1,10 +1,10 @@
 export const productName = "appleseum"
 export const defaultHttpPort = 8_080
-export const productDisplayName = "Appleseum"
+export const productDisplayName = "Applesoul"
 export const productTagline = "Your apps are here"
 export const productTaglineRu = "Ваши приложения здесь"
 export const productVersion = "1.0.0"
-export const repositoryUrl = "https://github.com/hyperion-cs/appleseum"
+export const repositoryUrl = "https://github.com/Neymean/applesoul"
 export const maxSelectionSize = 512
 export const maxPageSize = 128
 export const minSearchLength = 3

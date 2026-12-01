@@ -30,15 +30,15 @@ ARG TARGETARCH
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     GOOS="$TARGETOS" GOARCH="$TARGETARCH" go build -trimpath \
     -ldflags="-s -w -X appleseum/backend/internal/product.Version=$(cat /out/version)" \
-    -o /out/appleseum ./backend/cmd/appleseum
+    -o /out/applesoul ./backend/cmd/appleseum
 
 FROM gcr.io/distroless/static-debian13:nonroot AS runtime
-LABEL org.opencontainers.image.source="https://github.com/hyperion-cs/appleseum"
+LABEL org.opencontainers.image.source="https://github.com/Neymean/applesoul"
 LABEL org.opencontainers.image.licenses="Apache-2.0"
 WORKDIR /app
-COPY --from=build /out/appleseum /app/appleseum
+COPY --from=build /out/applesoul /app/applesoul
 COPY LICENSE /app/LICENSE
 COPY --from=build --chown=65532:65532 /out/data /data
 VOLUME ["/data"]
 EXPOSE 8080 8443
-ENTRYPOINT ["/app/appleseum", "--data", "/data"]
+ENTRYPOINT ["/app/applesoul", "--data", "/data"]

@@ -1,4 +1,4 @@
-name: Appleseum release
+name: Applesoul release
 
 on:
   workflow_dispatch:
@@ -18,7 +18,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: appleseum-release-${{ inputs.version }}
+  group: applesoul-release-${{ inputs.version }}
   cancel-in-progress: false
 
 defaults:
@@ -34,7 +34,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      # Installers expect archive names that start with appleseum-v.
+      # Installers expect archive names that start with applesoul-v.
       - name: Validate release version
         run: |
           [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$ ]] ||
@@ -140,29 +140,31 @@ jobs:
               export CC="$NDK_PATH/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang"
               ;;
           esac
+          exe=applesoul
+          if [[ "$GOOS" == windows ]]; then exe+=.exe; fi
           go build "${flags[@]}" -trimpath \
             -ldflags="-s -w -X appleseum/backend/internal/product.Version=${VERSION#v}" \
-            -o build/ ./backend/cmd/appleseum
+            -o "build/$exe" ./backend/cmd/appleseum
 
       - name: Test standalone Linux binary
         if: matrix.target == 'linux-amd64'
-        run: go test ./scripts -count=1 -args -binary ../build/appleseum
+        run: go test ./scripts -count=1 -args -binary ../build/applesoul
 
       # Unix archives are tar.gz: tar and gzip exist everywhere, unlike unzip.
       - name: Package binary
         run: |
-          archive="appleseum-$VERSION-$TARGET"
+          archive="applesoul-$VERSION-$TARGET"
           if [[ "$TARGET" == windows-* ]]; then
-            zip -9j "$archive.zip" build/appleseum.exe README.md README_RU.md LICENSE
+            zip -9j "$archive.zip" build/applesoul.exe README.md README_RU.md LICENSE
           else
             tar -czf "$archive.tar.gz" --owner=0 --group=0 --numeric-owner \
-              -C build appleseum -C .. README.md README_RU.md LICENSE
+              -C build applesoul -C .. README.md README_RU.md LICENSE
           fi
 
       - uses: actions/upload-artifact@v7
         with:
-          name: appleseum-${{ matrix.target }}
-          path: appleseum-${{ env.VERSION }}-${{ matrix.target }}.*
+          name: applesoul-${{ matrix.target }}
+          path: applesoul-${{ env.VERSION }}-${{ matrix.target }}.*
           if-no-files-found: error
           compression-level: 0
 
@@ -176,7 +178,7 @@ jobs:
       # download-artifact fails when an artifact does not match its upload digest.
       - uses: actions/download-artifact@v8
         with:
-          pattern: appleseum-*
+          pattern: applesoul-*
           path: artifacts
           merge-multiple: true
 
@@ -187,13 +189,13 @@ jobs:
         run: |
           cd artifacts
           sha256sum -- * > SHA256SUMS
-          tag="appleseum-$VERSION"
-          title="Appleseum $VERSION"
+          tag="applesoul-$VERSION"
+          title="Applesoul $VERSION"
           args=()
           case "$RELEASE_TYPE" in
             draft) args=(--draft) ;;
             dev)
-              tag="appleseum-dev-$VERSION"
+              tag="applesoul-dev-$VERSION"
               title+=" dev"
               args=(--prerelease --latest=false)
               ;;
@@ -227,6 +229,10 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
 
+      # Image names must be lowercase; the owner name may contain capitals.
+      - name: Set image name
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+
       # The Dockerfile sets the source and license labels.
       - uses: docker/build-push-action@v7
         with:
@@ -234,13 +240,13 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           tags: |
-            ghcr.io/${{ github.repository }}:${{ env.VERSION }}
-            ghcr.io/${{ github.repository }}:latest
+            ${{ env.IMAGE }}:${{ env.VERSION }}
+            ${{ env.IMAGE }}:latest
           labels: |
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.version=${{ env.VERSION }}
-          cache-from: type=gha,scope=appleseum-image
-          cache-to: type=gha,mode=max,scope=appleseum-image
+          cache-from: type=gha,scope=applesoul-image
+          cache-to: type=gha,mode=max,scope=applesoul-image
           build-args: |
             VERSION=${{ env.VERSION }}
             COMMIT=${{ github.sha }}

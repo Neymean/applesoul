@@ -22,7 +22,7 @@ const copying = ref(false)
 const failure = ref('')
 const publishing = ref(false)
 const publishError = ref('')
-const publishedUrl = ref('')
+const astraDraftUrl = ref('')
 
 async function publishToAstra() {
   if (publishing.value || props.publicMode || props.share.count !== 1) return
@@ -32,13 +32,13 @@ async function publishToAstra() {
   if (!tag) return
   publishing.value = true
   publishError.value = ''
-  publishedUrl.value = ''
+  astraDraftUrl.value = ''
   try {
     const query = new URLSearchParams({ slug, tag })
     const { url } = await api.post<FileExport>(
       '/shares/' + encodeURIComponent(props.share.id) + '/astra-publish?' + query.toString(),
     )
-    if (alive()) publishedUrl.value = url
+    if (alive()) astraDraftUrl.value = url
   } catch (error) {
     if (alive()) publishError.value = errorText(apiErrorCode(error, 'server_unavailable'))
   } finally {
@@ -138,8 +138,8 @@ async function copy() {
         <p>{{ t.shareCopyAlternative }}</p>
       </template>
       <p v-if="publishError" role="alert">{{ publishError }}</p>
-      <p v-if="publishedUrl" role="status">
-        <a :href="publishedUrl" target="_blank" rel="noopener noreferrer">Открыть карточку AstraStore</a>
+      <p v-if="astraDraftUrl" role="status">
+        <a :href="astraDraftUrl" target="_blank" rel="noopener noreferrer">Открыть форму в AstraStore</a>
       </p>
       <div class="share-actions">
         <button
@@ -149,7 +149,7 @@ async function copy() {
           :aria-busy="publishing"
           @click="publishToAstra"
         >
-          {{ publishing ? 'Публикация…' : 'Опубликовать в AstraStore' }}
+          {{ publishing ? 'Подготовка…' : 'Отправить в AstraStore' }}
         </button>
         <a
           v-if="canInstall"

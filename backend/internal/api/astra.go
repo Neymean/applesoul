@@ -24,7 +24,7 @@ import (
 const (
 	astraRepository = "Neymean/ipa_download"
 	astraMaxSize    = 2_147_483_648
-	astraEndpoint   = "https://astra-install.toorfiin.workers.dev/api/astra-build"
+	astraEndpoint   = "https://astra-install.toorfiin.workers.dev/api/astra-handoff"
 )
 
 // astraUpload sends one library file directly to an existing GitHub release.
@@ -166,7 +166,7 @@ func astraRequest(ctx context.Context, client *http.Client, token, method, endpo
 	return nil
 }
 
-// astraPublishShare uploads one IPA from an active share and updates its catalog card.
+// astraPublishShare uploads one IPA and opens a draft for the catalog card.
 func (a *Server) astraPublishShare(r *http.Request, v visit) (wire.FileExport, error) {
 	var result wire.FileExport
 	peer, err := netip.ParseAddrPort(r.RemoteAddr)
@@ -214,64 +214,47 @@ func (a *Server) astraPublishShare(r *http.Request, v visit) (wire.FileExport, e
 	if err != nil {
 		return result, err
 	}
-	if err = updateAstraCard(r.Context(), publishToken, slug, info.Bundle, info.Version, displayVersion, asset); err != nil {
-		return result, err
-	}
-	result.Url = "https://neymean.github.io/ipa_download/?app=" + url.QueryEscape(slug)
-	return result, nil
+	result.Url, err = prepareAstraCard(r.Context(), publishToken, slug, info.Bundle, info.Version, displayVersion, asset)
+	return result, err
 }
 
-func updateAstraCard(ctx context.Context, token, slug, bundle, version, displayVersion, asset string) error {
+func prepareAstraCard(ctx context.Context, token, slug, bundle, version, displayVersion, asset string) (string, error) {
 	client := &http.Client{
 		Timeout: 45 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
 		},
 	}
-	payload := map[string]any{
+	body, err := json.Marshal(map[string]string{
 		"slug": slug, "bundleId": bundle, "version": version,
 		"displayVersion": displayVersion, "ipaUrl": asset,
+	})
+	if err != nil {
+		return "", fault.ServerUnavailable
 	}
-	for _, publish := range []bool{false, true} {
-		request, err := http.NewRequestWithContext(ctx, http.MethodPost, astraEndpoint, nil)
-		if err != nil {
-			return fault.ServerUnavailable
-		}
-		payload["publish"] = publish
-		body, err := json.Marshal(payload)
-		if err != nil {
-			return fault.ServerUnavailable
-		}
-		request.Body = io.NopCloser(bytes.NewReader(body))
-		request.ContentLength = int64(len(body))
-		request.Header.Set("Authorization", "Bearer "+token)
-		request.Header.Set("Content-Type", "application/json")
-		response, err := client.Do(request)
-		if err != nil {
-			return fault.ServerUnavailable
-		}
-		var status struct {
-			ExpectedHead string `json:"expectedHead"`
-			Commit       string `json:"commit"`
-		}
-		decodeErr := json.NewDecoder(io.LimitReader(response.Body, 65_536)).Decode(&status)
-		response.Body.Close()
-		if response.StatusCode == http.StatusConflict {
-			return fault.ActionUnavailable
-		}
-		if response.StatusCode != http.StatusOK || decodeErr != nil {
-			return fault.ServerUnavailable
-		}
-		if publish {
-			if status.Commit == "" {
-				return fault.ServerUnavailable
-			}
-			return nil
-		}
-		if status.ExpectedHead == "" {
-			return fault.ServerUnavailable
-		}
-		payload["expectedHead"] = status.ExpectedHead
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, astraEndpoint, bytes.NewReader(body))
+	if err != nil {
+		return "", fault.ServerUnavailable
 	}
-	return fault.ServerUnavailable
+	request.Header.Set("Authorization", "Bearer "+token)
+	request.Header.Set("Content-Type", "application/json")
+	response, err := client.Do(request)
+	if err != nil {
+		return "", fault.ServerUnavailable
+	}
+	defer response.Body.Close()
+	if response.StatusCode == http.StatusConflict {
+		return "", fault.ActionUnavailable
+	}
+	var result wire.FileExport
+	if response.StatusCode != http.StatusOK ||
+		json.NewDecoder(io.LimitReader(response.Body, 65_536)).Decode(&result) != nil {
+		return "", fault.ServerUnavailable
+	}
+	destination, err := url.Parse(result.Url)
+	if err != nil || destination.Scheme != "https" || destination.Host != "astra-install.toorfiin.workers.dev" ||
+		destination.User != nil || destination.Path != "/astra-handoff" || !strings.HasPrefix(destination.Fragment, "draft=") {
+		return "", fault.ServerUnavailable
+	}
+	return result.Url, nil
 }

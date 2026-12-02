@@ -23,7 +23,8 @@ import (
 
 const (
 	astraRepository = "Neymean/ipa_download"
-	astraMaxSize    = 2 * 1024 * 1024 * 1024
+	astraMaxSize    = 2 << 30
+	astraEndpoint   = "https://astra-install.toorfiin.workers.dev/api/astra-build"
 )
 
 // astraUpload sends one library file directly to an existing GitHub release.
@@ -231,9 +232,8 @@ func updateAstraCard(ctx context.Context, token, slug, bundle, version, displayV
 		"slug": slug, "bundleId": bundle, "version": version,
 		"displayVersion": displayVersion, "ipaUrl": asset,
 	}
-	const endpoint = "https://astra-install.toorfiin.workers.dev/api/astra-build"
 	for _, publish := range []bool{false, true} {
-		request, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, nil)
+		request, err := http.NewRequestWithContext(ctx, http.MethodPost, astraEndpoint, nil)
 		if err != nil {
 			return fault.ServerUnavailable
 		}
@@ -254,7 +254,7 @@ func updateAstraCard(ctx context.Context, token, slug, bundle, version, displayV
 			ExpectedHead string `json:"expectedHead"`
 			Commit       string `json:"commit"`
 		}
-		decodeErr := json.NewDecoder(io.LimitReader(response.Body, 65536)).Decode(&status)
+		decodeErr := json.NewDecoder(io.LimitReader(response.Body, 65_536)).Decode(&status)
 		response.Body.Close()
 		if response.StatusCode == http.StatusConflict {
 			return fault.ActionUnavailable

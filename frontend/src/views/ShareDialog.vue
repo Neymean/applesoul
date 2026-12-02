@@ -27,43 +27,68 @@ const astraLoginOpen = ref(false)
 const astraUsername = ref('Neymean')
 const astraPassword = ref('')
 const signingIn = ref(false)
+const astraStatus = ref('')
+let astraTarget: { slug: string; tag: string } | null = null
 
 async function signInToAstra() {
   if (signingIn.value || !astraPassword.value) return
   signingIn.value = true
   publishError.value = ''
+  astraStatus.value = 'Проверяю вход в AstraStore…'
   const password = astraPassword.value
   astraPassword.value = ''
   try {
     await api.post('/astra/login', { username: astraUsername.value.trim(), password })
-    if (alive()) astraLoginOpen.value = false
+    if (!alive()) return
+    astraLoginOpen.value = false
+    astraStatus.value = 'Вход выполнен.'
+    if (astraTarget) await sendAstraShare(astraTarget)
   } catch (error) {
-    if (alive()) publishError.value = errorText(apiErrorCode(error, 'server_unavailable'))
+    if (alive()) {
+      astraStatus.value = ''
+      const code = apiErrorCode(error, 'server_unavailable')
+      publishError.value = 'Не удалось войти в AstraStore. ' + errorText(code)
+    }
   } finally {
     signingIn.value = false
   }
 }
 
-async function publishToAstra() {
-  if (publishing.value || props.publicMode || props.share.count !== 1) return
-  const slug = window.prompt('Slug карточки AstraStore')?.trim()
+function publishToAstra() {
+  if (publishing.value || signingIn.value || props.publicMode || props.share.count !== 1) return
+  const slug = window.prompt('Slug карточки AstraStore', astraTarget?.slug)?.trim()
   if (!slug) return
-  const tag = window.prompt('Тег существующего релиза GitHub. IPA будет опубликован с исходными метаданными.')?.trim()
+  const tag = window.prompt(
+    'Тег существующего релиза GitHub. IPA будет опубликован с исходными метаданными.',
+    astraTarget?.tag,
+  )?.trim()
   if (!tag) return
+  astraTarget = { slug, tag }
+  return sendAstraShare(astraTarget)
+}
+
+async function sendAstraShare(target: { slug: string; tag: string }) {
   publishing.value = true
   publishError.value = ''
   astraDraftUrl.value = ''
+  astraStatus.value = 'Отправляю IPA в GitHub и готовлю форму AstraStore…'
   try {
-    const query = new URLSearchParams({ slug, tag })
+    const query = new URLSearchParams(target)
     const { url } = await api.post<FileExport>(
       '/shares/' + encodeURIComponent(props.share.id) + '/astra-publish?' + query.toString(),
     )
-    if (alive()) astraDraftUrl.value = url
+    if (alive()) {
+      astraDraftUrl.value = url
+      astraStatus.value = 'IPA отправлен. Проверь форму AstraStore.'
+    }
   } catch (error) {
     if (alive()) {
       const code = apiErrorCode(error, 'server_unavailable')
       astraLoginOpen.value = code === 'sign_in_required'
-      publishError.value = astraLoginOpen.value ? 'Войди в AstraStore и повтори отправку.' : errorText(code)
+      astraStatus.value = ''
+      publishError.value = astraLoginOpen.value
+        ? 'Войди в AstraStore, чтобы продолжить отправку.'
+        : 'Не удалось подготовить отправку. ' + errorText(code)
     }
   } finally {
     publishing.value = false
@@ -162,6 +187,7 @@ async function copy() {
         <p>{{ t.shareCopyAlternative }}</p>
       </template>
       <p v-if="publishError" role="alert">{{ publishError }}</p>
+      <p v-if="astraStatus" role="status">{{ astraStatus }}</p>
       <form v-if="astraLoginOpen" class="share-actions" @submit.prevent="signInToAstra">
         <label>Логин AstraStore <input v-model="astraUsername" autocomplete="username" required /></label>
         <label>Пароль AstraStore <input v-model="astraPassword" type="password" autocomplete="current-password" required /></label>
@@ -174,7 +200,7 @@ async function copy() {
         <button
           v-if="!publicMode && share.count === 1"
           class="wide"
-          :disabled="publishing"
+          :disabled="publishing || signingIn"
           :aria-busy="publishing"
           @click="publishToAstra"
         >

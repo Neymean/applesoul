@@ -23,6 +23,26 @@ const failure = ref('')
 const publishing = ref(false)
 const publishError = ref('')
 const astraDraftUrl = ref('')
+const astraLoginOpen = ref(false)
+const astraUsername = ref('Neymean')
+const astraPassword = ref('')
+const signingIn = ref(false)
+
+async function signInToAstra() {
+  if (signingIn.value || !astraPassword.value) return
+  signingIn.value = true
+  publishError.value = ''
+  const password = astraPassword.value
+  astraPassword.value = ''
+  try {
+    await api.post('/astra/login', { username: astraUsername.value.trim(), password })
+    if (alive()) astraLoginOpen.value = false
+  } catch (error) {
+    if (alive()) publishError.value = errorText(apiErrorCode(error, 'server_unavailable'))
+  } finally {
+    signingIn.value = false
+  }
+}
 
 async function publishToAstra() {
   if (publishing.value || props.publicMode || props.share.count !== 1) return
@@ -40,7 +60,11 @@ async function publishToAstra() {
     )
     if (alive()) astraDraftUrl.value = url
   } catch (error) {
-    if (alive()) publishError.value = errorText(apiErrorCode(error, 'server_unavailable'))
+    if (alive()) {
+      const code = apiErrorCode(error, 'server_unavailable')
+      astraLoginOpen.value = code === 'sign_in_required'
+      publishError.value = astraLoginOpen.value ? 'Войди в AstraStore и повтори отправку.' : errorText(code)
+    }
   } finally {
     publishing.value = false
   }
@@ -138,6 +162,11 @@ async function copy() {
         <p>{{ t.shareCopyAlternative }}</p>
       </template>
       <p v-if="publishError" role="alert">{{ publishError }}</p>
+      <form v-if="astraLoginOpen" class="share-actions" @submit.prevent="signInToAstra">
+        <label>Логин AstraStore <input v-model="astraUsername" autocomplete="username" required /></label>
+        <label>Пароль AstraStore <input v-model="astraPassword" type="password" autocomplete="current-password" required /></label>
+        <button type="submit" :disabled="signingIn" :aria-busy="signingIn">Войти в AstraStore</button>
+      </form>
       <p v-if="astraDraftUrl" role="status">
         <a :href="astraDraftUrl" target="_blank" rel="noopener noreferrer">Открыть форму в AstraStore</a>
       </p>

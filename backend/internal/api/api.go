@@ -55,6 +55,7 @@ type Server struct {
 	mux      *http.ServeMux
 	routes   []route
 	progress sharing.Progress
+	astra    astraCredentials
 
 	// Requests in flight; Wait returns after the last one that was accepted.
 	mu       sync.Mutex
@@ -79,7 +80,7 @@ func (a *Server) report(operation string, err error) { a.cfg.Report(operation, e
 
 // Handler serves the interface, the API and, in public mode, shared files.
 func (a *Server) Handler() http.Handler {
-	front := a.debug.Trace("API", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	serveFront := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !a.allowed(r.Host, false) {
 			a.fail(w, fault.InvalidRequest)
 			return
@@ -90,7 +91,8 @@ func (a *Server) Handler() http.Handler {
 		header.Set("X-Frame-Options", "DENY")
 		header.Set("Content-Security-Policy", contentSecurityPolicy)
 		a.mux.ServeHTTP(w, r)
-	}))
+	})
+	front := a.debug.Trace("API", serveFront)
 	packages := a.delivery()
 	return a.tracked(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/packages/") || a.cfg.Public && strings.HasPrefix(r.URL.Path, "/manifests/") {
@@ -103,6 +105,11 @@ func (a *Server) Handler() http.Handler {
 			strings.HasPrefix(r.URL.Path, "/api/shares/") && strings.HasSuffix(r.URL.Path, "/astra-publish")
 		if !a.cfg.Public && r.Method == http.MethodPost && astraWrite {
 			http.NewResponseController(w).SetWriteDeadline(time.Now().Add(46 * time.Minute))
+		}
+		// AstraStore sign-in carries a password and stays out of the web journal.
+		if r.URL.Path == "/api/astra/login" {
+			serveFront.ServeHTTP(w, r)
+			return
 		}
 		front.ServeHTTP(w, r)
 	}))

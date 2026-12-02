@@ -90,6 +90,7 @@ func (a *Server) table() []route {
 
 		{"GET /api/shares", Read, reader, noKey, out(http.StatusOK, a.sharesPage)},
 		{"GET /api/shares/{id}/progress/{trace}", Read, reader, noKey, out(http.StatusOK, a.installationProgress)},
+		{"POST /api/astra/login", LoginPeer, reader, noKey, raw(a.astraLogin, nil)},
 		{"POST /api/shares/{id}/astra-publish", Action, reader, noKey, out(http.StatusCreated, a.astraPublishShare)},
 		{"GET /api/shares/{id}", Read, reader, noKey, out(http.StatusOK, a.share)},
 		{"POST /api/shares", Action, reader, noKey, in(http.StatusCreated, a.startShare)},

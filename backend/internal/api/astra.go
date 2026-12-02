@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"appleseum/backend/internal/fault"
@@ -167,14 +168,96 @@ func astraRequest(ctx context.Context, client *http.Client, token, method, endpo
 	return nil
 }
 
+type astraCredentials struct {
+	mu            sync.Mutex
+	githubToken   string
+	session       string
+	expires       time.Time
+}
+
+func (a *Server) astraLocal(r *http.Request) bool {
+	peer, err := netip.ParseAddrPort(r.RemoteAddr)
+	return !a.cfg.Public && err == nil && peer.Addr().Unmap().IsLoopback()
+}
+
+func (a *Server) astraLogin(w http.ResponseWriter, r *http.Request, _ visit) error {
+	if !a.astraLocal(r) || os.Getenv("ASTRA_TEST_MODE") != "1" {
+		return fault.NotFound
+	}
+	var input struct {
+		Username string `json:"username"`
+		Password string `json:"password"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2_048)).Decode(&input); err != nil ||
+		strings.TrimSpace(input.Username) == "" || input.Password == "" ||
+		len(input.Username) > 128 || len(input.Password) > 1_024 {
+		return fault.InvalidRequest
+	}
+	body, err := json.Marshal(input)
+	if err != nil {
+		return fault.ServerUnavailable
+	}
+	defer clear(body)
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, "https://"+astraTestHost+"/api/astra-login", bytes.NewReader(body))
+	if err != nil {
+		return fault.ServerUnavailable
+	}
+	req.Header.Set("Content-Type", "application/json")
+	client := &http.Client{Timeout: 45 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}
+	response, err := client.Do(req)
+	if err != nil {
+		return fault.ServerUnavailable
+	}
+	defer response.Body.Close()
+	switch response.StatusCode {
+	case http.StatusUnauthorized:
+		return fault.InvalidCredentials
+	case http.StatusTooManyRequests:
+		return fault.RateLimited
+	case http.StatusOK:
+	default:
+		return fault.ServerUnavailable
+	}
+	var result struct {
+		GithubToken string    `json:"githubToken"`
+		Session     string    `json:"session"`
+		ExpiresAt   time.Time `json:"expiresAt"`
+	}
+	if json.NewDecoder(io.LimitReader(response.Body, 65_536)).Decode(&result) != nil ||
+		result.GithubToken == "" || result.Session == "" || !result.ExpiresAt.After(time.Now()) {
+		return fault.ServerUnavailable
+	}
+	a.astra.mu.Lock()
+	a.astra.githubToken = result.GithubToken
+	a.astra.session = result.Session
+	a.astra.expires = result.ExpiresAt
+	a.astra.mu.Unlock()
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
 // astraPublishShare uploads one IPA and opens a draft for the catalog card.
 func (a *Server) astraPublishShare(r *http.Request, v visit) (wire.FileExport, error) {
 	var result wire.FileExport
-	peer, err := netip.ParseAddrPort(r.RemoteAddr)
+	if !a.astraLocal(r) {
+		return result, fault.NotFound
+	}
 	githubToken := strings.TrimSpace(os.Getenv("ASTRA_GITHUB_TOKEN"))
 	publishToken := strings.TrimSpace(os.Getenv("ASTRA_PUBLISH_TOKEN"))
-	if a.cfg.Public || err != nil || !peer.Addr().Unmap().IsLoopback() || githubToken == "" || publishToken == "" {
-		return result, fault.NotFound
+	if os.Getenv("ASTRA_TEST_MODE") == "1" {
+		a.astra.mu.Lock()
+		if time.Now().Before(a.astra.expires) {
+			githubToken, publishToken = a.astra.githubToken, a.astra.session
+		} else {
+			a.astra.githubToken, a.astra.session = "", ""
+		}
+		a.astra.mu.Unlock()
+	}
+	if githubToken == "" || publishToken == "" {
+		return result, fault.SignInRequired
 	}
 	id := r.PathValue("id")
 	tag := strings.TrimSpace(r.URL.Query().Get("tag"))

@@ -24,7 +24,8 @@ import (
 const (
 	astraRepository = "Neymean/ipa_download"
 	astraMaxSize    = 2_147_483_648
-	astraEndpoint   = "https://astra-install.toorfiin.workers.dev/api/astra-handoff"
+	astraHost       = "astra-install.toorfiin.workers.dev"
+	astraTestHost   = "astra-install-test.toorfiin.workers.dev"
 )
 
 // astraUpload sends one library file directly to an existing GitHub release.
@@ -232,7 +233,11 @@ func prepareAstraCard(ctx context.Context, token, slug, bundle, version, display
 	if err != nil {
 		return "", fault.ServerUnavailable
 	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, astraEndpoint, bytes.NewReader(body))
+	host := astraHost
+	if os.Getenv("ASTRA_TEST_MODE") == "1" {
+		host = astraTestHost
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://"+host+"/api/astra-handoff", bytes.NewReader(body))
 	if err != nil {
 		return "", fault.ServerUnavailable
 	}
@@ -252,7 +257,7 @@ func prepareAstraCard(ctx context.Context, token, slug, bundle, version, display
 		return "", fault.ServerUnavailable
 	}
 	destination, err := url.Parse(result.Url)
-	if err != nil || destination.Scheme != "https" || destination.Host != "astra-install.toorfiin.workers.dev" ||
+	if err != nil || destination.Scheme != "https" || destination.Host != host ||
 		destination.User != nil || destination.Path != "/astra-handoff" || !strings.HasPrefix(destination.Fragment, "draft=") {
 		return "", fault.ServerUnavailable
 	}

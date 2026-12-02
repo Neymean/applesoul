@@ -23,7 +23,7 @@ import (
 
 const (
 	astraRepository = "Neymean/ipa_download"
-	astraMaxSize    = 2 << 30
+	astraMaxSize    = 2_147_483_648
 	astraEndpoint   = "https://astra-install.toorfiin.workers.dev/api/astra-build"
 )
 

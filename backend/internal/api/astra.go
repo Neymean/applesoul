@@ -1,7 +1,10 @@
 package api
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -14,11 +17,13 @@ import (
 
 	"appleseum/backend/internal/fault"
 	"appleseum/backend/internal/wire"
+
+	"github.com/hyperion-cs/appleseum/applekit/ipa"
 )
 
 const (
 	astraRepository = "Neymean/ipa_download"
-	astraMaxSize    = 1_000_000_000
+	astraMaxSize    = 2 * 1024 * 1024 * 1024
 )
 
 // astraUpload sends one library file directly to an existing GitHub release.
@@ -51,7 +56,7 @@ func (a *Server) astraUpload(r *http.Request, v visit, input wire.Selection) (wi
 	if len(files) != 1 {
 		return result, fault.InvalidSelection
 	}
-	if files[0].Info.Size() > astraMaxSize {
+	if files[0].Info.Size() >= astraMaxSize {
 		return result, fault.FileTooLarge
 	}
 	file, err := os.Open(a.db.PackagePath(files[0].Id))
@@ -59,11 +64,11 @@ func (a *Server) astraUpload(r *http.Request, v visit, input wire.Selection) (wi
 		return result, fault.MissingPackage
 	}
 	defer file.Close()
-	result.Url, err = sendAstraFile(r.Context(), token, tag, files[0].Name, file, files[0].Info.Size())
+	result.Url, err = sendAstraFile(r.Context(), token, tag, files[0].Name, file, files[0].Info.Size(), false)
 	return result, err
 }
 
-func sendAstraFile(ctx context.Context, token, tag, name string, file io.Reader, size int64) (string, error) {
+func sendAstraFile(ctx context.Context, token, tag, name string, file io.Reader, size int64, reuse bool) (string, error) {
 	client := &http.Client{
 		Timeout: 45 * time.Minute,
 		CheckRedirect: func(*http.Request, []*http.Request) error {
@@ -74,7 +79,11 @@ func sendAstraFile(ctx context.Context, token, tag, name string, file io.Reader,
 		UploadUrl string `json:"upload_url"`
 		Draft     bool   `json:"draft"`
 		Assets    []struct {
-			Name string `json:"name"`
+			Name   string `json:"name"`
+			Url    string `json:"browser_download_url"`
+			Digest string `json:"digest"`
+			State  string `json:"state"`
+			Size   int64  `json:"size"`
 		} `json:"assets"`
 	}
 	endpoint := "https://api.github.com/repos/" + astraRepository + "/releases/tags/" + url.PathEscape(tag)
@@ -85,9 +94,21 @@ func sendAstraFile(ctx context.Context, token, tag, name string, file io.Reader,
 		return "", fault.ActionUnavailable
 	}
 	for _, asset := range release.Assets {
-		if strings.EqualFold(name, asset.Name) {
+		if !strings.EqualFold(name, asset.Name) {
+			continue
+		}
+		if !reuse || asset.Name != name || asset.Size != size || asset.State != "uploaded" ||
+			!strings.HasPrefix(asset.Url, "https://github.com/"+astraRepository+"/releases/download/") {
 			return "", fault.SharingDuplicate
 		}
+		digest := sha256.New()
+		if _, err := io.Copy(digest, file); err != nil {
+			return "", fault.MissingPackage
+		}
+		if asset.Digest != "sha256:"+hex.EncodeToString(digest.Sum(nil)) {
+			return "", fault.SharingDuplicate
+		}
+		return asset.Url, nil
 	}
 	upload, _, _ := strings.Cut(release.UploadUrl, "{")
 	destination, err := url.Parse(upload)
@@ -142,4 +163,115 @@ func astraRequest(ctx context.Context, client *http.Client, token, method, endpo
 		return fault.ServerUnavailable
 	}
 	return nil
+}
+
+// astraPublishShare uploads one IPA from an active share and updates its catalog card.
+func (a *Server) astraPublishShare(r *http.Request, v visit) (wire.FileExport, error) {
+	var result wire.FileExport
+	peer, err := netip.ParseAddrPort(r.RemoteAddr)
+	githubToken := strings.TrimSpace(os.Getenv("ASTRA_GITHUB_TOKEN"))
+	publishToken := strings.TrimSpace(os.Getenv("ASTRA_PUBLISH_TOKEN"))
+	if a.cfg.Public || err != nil || !peer.Addr().Unmap().IsLoopback() || githubToken == "" || publishToken == "" {
+		return result, fault.NotFound
+	}
+	id := r.PathValue("id")
+	tag := strings.TrimSpace(r.URL.Query().Get("tag"))
+	slug := strings.TrimSpace(r.URL.Query().Get("slug"))
+	if !wire.Uuid(id) || tag == "" || len(tag) > 200 || tag == "." || tag == ".." ||
+		slug == "" || len(slug) > 120 || strings.Trim(slug, "abcdefghijklmnopqrstuvwxyz0123456789_-") != "" {
+		return result, fault.InvalidRequest
+	}
+	if _, err := a.db.Share(r.Context(), v.actor.Scope(), id); err != nil {
+		return result, err
+	}
+	files, err := a.db.HostedFiles(r.Context(), id)
+	if err != nil {
+		return result, err
+	}
+	if len(files) != 1 {
+		return result, fault.InvalidSelection
+	}
+	item := files[0]
+	if item.Size <= 0 || item.Size >= astraMaxSize {
+		return result, fault.FileTooLarge
+	}
+	path := a.db.PackagePath(item.Id)
+	file, err := os.Open(path)
+	if err != nil {
+		return result, fault.MissingPackage
+	}
+	defer file.Close()
+	info, err := ipa.Inspect(path)
+	if err != nil || info.Bundle == "" || info.Version == "" {
+		return result, fault.InvalidIpa
+	}
+	displayVersion := info.DisplayVersion
+	if displayVersion == "" {
+		displayVersion = info.Version
+	}
+	asset, err := sendAstraFile(r.Context(), githubToken, tag, slug+"-"+item.Id+".ipa", file, item.Size, true)
+	if err != nil {
+		return result, err
+	}
+	if err = updateAstraCard(r.Context(), publishToken, slug, info.Bundle, info.Version, displayVersion, asset); err != nil {
+		return result, err
+	}
+	result.Url = "https://neymean.github.io/ipa_download/?app=" + url.QueryEscape(slug)
+	return result, nil
+}
+
+func updateAstraCard(ctx context.Context, token, slug, bundle, version, displayVersion, asset string) error {
+	client := &http.Client{
+		Timeout: 45 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	payload := map[string]any{
+		"slug": slug, "bundleId": bundle, "version": version,
+		"displayVersion": displayVersion, "ipaUrl": asset,
+	}
+	const endpoint = "https://astra-install.toorfiin.workers.dev/api/astra-build"
+	for _, publish := range []bool{false, true} {
+		request, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, nil)
+		if err != nil {
+			return fault.ServerUnavailable
+		}
+		payload["publish"] = publish
+		body, err := json.Marshal(payload)
+		if err != nil {
+			return fault.ServerUnavailable
+		}
+		request.Body = io.NopCloser(bytes.NewReader(body))
+		request.ContentLength = int64(len(body))
+		request.Header.Set("Authorization", "Bearer "+token)
+		request.Header.Set("Content-Type", "application/json")
+		response, err := client.Do(request)
+		if err != nil {
+			return fault.ServerUnavailable
+		}
+		var status struct {
+			ExpectedHead string `json:"expectedHead"`
+			Commit       string `json:"commit"`
+		}
+		decodeErr := json.NewDecoder(io.LimitReader(response.Body, 65536)).Decode(&status)
+		response.Body.Close()
+		if response.StatusCode == http.StatusConflict {
+			return fault.ActionUnavailable
+		}
+		if response.StatusCode != http.StatusOK || decodeErr != nil {
+			return fault.ServerUnavailable
+		}
+		if publish {
+			if status.Commit == "" {
+				return fault.ServerUnavailable
+			}
+			return nil
+		}
+		if status.ExpectedHead == "" {
+			return fault.ServerUnavailable
+		}
+		payload["expectedHead"] = status.ExpectedHead
+	}
+	return fault.ServerUnavailable
 }

@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { useTimeoutFn } from '@vueuse/core'
-import type { InstallationStage, Share } from '../api/types.ts'
+import { apiErrorCode } from '../api/errors.ts'
+import { api } from '../api/http.ts'
+import type { FileExport, InstallationStage, Share } from '../api/types.ts'
 import { useAlive } from '../composables/lifetime.ts'
 import { useInstallation } from '../composables/useInstallation.ts'
 import { errorText, t } from '../i18n/index.ts'
@@ -18,6 +20,31 @@ const emit = defineEmits<{ close: [] }>()
 const alive = useAlive()
 const copying = ref(false)
 const failure = ref('')
+const publishing = ref(false)
+const publishError = ref('')
+const publishedUrl = ref('')
+
+async function publishToAstra() {
+  if (publishing.value || props.publicMode || props.share.count !== 1) return
+  const slug = window.prompt('Slug карточки AstraStore')?.trim()
+  if (!slug) return
+  const tag = window.prompt('Тег существующего релиза GitHub. IPA будет опубликован с исходными метаданными.')?.trim()
+  if (!tag) return
+  publishing.value = true
+  publishError.value = ''
+  publishedUrl.value = ''
+  try {
+    const query = new URLSearchParams({ slug, tag })
+    const { url } = await api.post<FileExport>(
+      '/shares/' + encodeURIComponent(props.share.id) + '/astra-publish?' + query.toString(),
+    )
+    if (alive()) publishedUrl.value = url
+  } catch (error) {
+    if (alive()) publishError.value = errorText(apiErrorCode(error, 'server_unavailable'))
+  } finally {
+    publishing.value = false
+  }
+}
 const installation = reactive(useInstallation(() => props.share.id))
 // iOS does not request apps it already has; the server reports them as skipped.
 function completed(skipped: number) {
@@ -110,7 +137,20 @@ async function copy() {
         <p>{{ t.shareSafariRequired(publicMode) }}</p>
         <p>{{ t.shareCopyAlternative }}</p>
       </template>
+      <p v-if="publishError" role="alert">{{ publishError }}</p>
+      <p v-if="publishedUrl" role="status">
+        <a :href="publishedUrl" target="_blank" rel="noopener noreferrer">Открыть карточку AstraStore</a>
+      </p>
       <div class="share-actions">
+        <button
+          v-if="!publicMode && share.count === 1"
+          class="wide"
+          :disabled="publishing"
+          :aria-busy="publishing"
+          @click="publishToAstra"
+        >
+          {{ publishing ? 'Публикация…' : 'Опубликовать в AstraStore' }}
+        </button>
         <a
           v-if="canInstall"
           class="button wide"

@@ -59,8 +59,8 @@ function publishToAstra() {
   const slug = window.prompt('Slug карточки AstraStore', astraTarget?.slug)?.trim()
   if (!slug) return
   const tag = window.prompt(
-    'Тег существующего релиза GitHub. IPA будет опубликован с исходными метаданными.',
-    astraTarget?.tag,
+    'Тег релиза GitHub. Для нового приложения оставь slug — недостающий релиз будет создан.',
+    astraTarget?.tag || slug,
   )?.trim()
   if (!tag) return
   astraTarget = { slug, tag }

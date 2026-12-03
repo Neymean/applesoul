@@ -67,11 +67,13 @@ func (a *Server) astraUpload(r *http.Request, v visit, input wire.Selection) (wi
 		return result, fault.MissingPackage
 	}
 	defer file.Close()
-	result.Url, err = sendAstraFile(r.Context(), token, tag, files[0].Name, file, files[0].Info.Size(), false)
+	result.Url, err = sendAstraFile(r.Context(), token, tag, files[0].Name, file, files[0].Info.Size(), false, false)
 	return result, err
 }
 
-func sendAstraFile(ctx context.Context, token, tag, name string, file io.Reader, size int64, reuse bool) (string, error) {
+var errAstraReleaseMissing = errors.New("astra release missing")
+
+func sendAstraFile(ctx context.Context, token, tag, name string, file io.Reader, size int64, reuse, createRelease bool) (string, error) {
 	client := &http.Client{
 		Timeout: 45 * time.Minute,
 		CheckRedirect: func(*http.Request, []*http.Request) error {
@@ -90,7 +92,25 @@ func sendAstraFile(ctx context.Context, token, tag, name string, file io.Reader,
 		} `json:"assets"`
 	}
 	endpoint := "https://api.github.com/repos/" + astraRepository + "/releases/tags/" + url.PathEscape(tag)
-	if err := astraRequest(ctx, client, token, http.MethodGet, endpoint, nil, 0, &release); err != nil {
+	err := astraRequest(ctx, client, token, http.MethodGet, endpoint, nil, 0, &release)
+	if errors.Is(err, errAstraReleaseMissing) && createRelease {
+		payload, marshalErr := json.Marshal(map[string]any{
+			"tag_name": tag, "name": tag, "make_latest": "false",
+		})
+		if marshalErr != nil {
+			return "", fault.ServerUnavailable
+		}
+		err = astraRequest(ctx, client, token, http.MethodPost,
+			"https://api.github.com/repos/"+astraRepository+"/releases",
+			bytes.NewReader(payload), int64(len(payload)), &release)
+		if errors.Is(err, fault.SharingDuplicate) {
+			err = astraRequest(ctx, client, token, http.MethodGet, endpoint, nil, 0, &release)
+		}
+	}
+	if errors.Is(err, errAstraReleaseMissing) {
+		return "", fault.NotFound
+	}
+	if err != nil {
 		return "", err
 	}
 	if release.Draft {
@@ -144,7 +164,11 @@ func astraRequest(ctx context.Context, client *http.Client, token, method, endpo
 	request.Header.Set("Accept", "application/vnd.github+json")
 	request.Header.Set("User-Agent", "Applesoul")
 	if body != nil {
-		request.Header.Set("Content-Type", "application/octet-stream")
+		contentType := "application/octet-stream"
+		if request.URL.Host == "api.github.com" {
+			contentType = "application/json"
+		}
+		request.Header.Set("Content-Type", contentType)
 		request.ContentLength = size
 	}
 	response, err := client.Do(request)
@@ -156,8 +180,13 @@ func astraRequest(ctx context.Context, client *http.Client, token, method, endpo
 	}
 	defer response.Body.Close()
 	switch response.StatusCode {
-	case http.StatusNotFound, http.StatusUnauthorized, http.StatusForbidden:
-		return fault.ActionUnavailable
+	case http.StatusNotFound:
+		if method == http.MethodGet && request.URL.Host == "api.github.com" {
+			return errAstraReleaseMissing
+		}
+		return fault.NotFound
+	case http.StatusUnauthorized, http.StatusForbidden:
+		return fault.InvalidCredentials
 	case http.StatusUnprocessableEntity:
 		return fault.SharingDuplicate
 	}
@@ -294,7 +323,7 @@ func (a *Server) astraPublishShare(r *http.Request, v visit) (wire.FileExport, e
 	if displayVersion == "" {
 		displayVersion = info.Version
 	}
-	asset, err := sendAstraFile(r.Context(), githubToken, tag, slug+"-"+item.Id+".ipa", file, item.Size, true)
+	asset, err := sendAstraFile(r.Context(), githubToken, tag, slug+"-"+item.Id+".ipa", file, item.Size, true, tag == slug && os.Getenv("ASTRA_TEST_MODE") != "1")
 	if err != nil {
 		return result, err
 	}

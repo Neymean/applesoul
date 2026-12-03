@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { useTimeoutFn } from '@vueuse/core'
-import type { InstallationStage, Share } from '../api/types.ts'
+import { apiErrorCode } from '../api/errors.ts'
+import { api } from '../api/http.ts'
+import type { FileExport, InstallationStage, Share } from '../api/types.ts'
 import { useAlive } from '../composables/lifetime.ts'
 import { useInstallation } from '../composables/useInstallation.ts'
 import { errorText, t } from '../i18n/index.ts'
@@ -18,6 +20,80 @@ const emit = defineEmits<{ close: [] }>()
 const alive = useAlive()
 const copying = ref(false)
 const failure = ref('')
+const publishing = ref(false)
+const publishError = ref('')
+const astraDraftUrl = ref('')
+const astraLoginOpen = ref(false)
+const astraUsername = ref('Neymean')
+const astraPassword = ref('')
+const signingIn = ref(false)
+const astraStatus = ref('')
+let astraTarget: { slug: string; tag: string } | null = null
+
+async function signInToAstra() {
+  if (signingIn.value || !astraPassword.value) return
+  signingIn.value = true
+  publishError.value = ''
+  astraStatus.value = 'Проверяю вход в AstraStore…'
+  const password = astraPassword.value
+  astraPassword.value = ''
+  try {
+    await api.post('/astra/login', { username: astraUsername.value.trim(), password })
+    if (!alive()) return
+    astraLoginOpen.value = false
+    astraStatus.value = 'Вход выполнен.'
+    if (astraTarget) await sendAstraShare(astraTarget)
+  } catch (error) {
+    if (alive()) {
+      astraStatus.value = ''
+      const code = apiErrorCode(error, 'server_unavailable')
+      publishError.value = 'Не удалось войти в AstraStore. ' + errorText(code)
+    }
+  } finally {
+    signingIn.value = false
+  }
+}
+
+function publishToAstra() {
+  if (publishing.value || signingIn.value || props.publicMode || props.share.count !== 1) return
+  const slug = window.prompt('Slug карточки AstraStore', astraTarget?.slug)?.trim()
+  if (!slug) return
+  const tag = window.prompt(
+    'Тег релиза GitHub. Для нового приложения оставь slug — недостающий релиз будет создан.',
+    astraTarget?.tag || slug,
+  )?.trim()
+  if (!tag) return
+  astraTarget = { slug, tag }
+  return sendAstraShare(astraTarget)
+}
+
+async function sendAstraShare(target: { slug: string; tag: string }) {
+  publishing.value = true
+  publishError.value = ''
+  astraDraftUrl.value = ''
+  astraStatus.value = 'Отправляю IPA в GitHub и готовлю форму AstraStore…'
+  try {
+    const query = new URLSearchParams(target)
+    const { url } = await api.post<FileExport>(
+      '/shares/' + encodeURIComponent(props.share.id) + '/astra-publish?' + query.toString(),
+    )
+    if (alive()) {
+      astraDraftUrl.value = url
+      astraStatus.value = 'IPA отправлен. Проверь форму AstraStore.'
+    }
+  } catch (error) {
+    if (alive()) {
+      const code = apiErrorCode(error, 'server_unavailable')
+      astraLoginOpen.value = code === 'sign_in_required'
+      astraStatus.value = ''
+      publishError.value = astraLoginOpen.value
+        ? 'Войди в AstraStore, чтобы продолжить отправку.'
+        : 'Не удалось подготовить отправку. ' + errorText(code)
+    }
+  } finally {
+    publishing.value = false
+  }
+}
 const installation = reactive(useInstallation(() => props.share.id))
 // iOS does not request apps it already has; the server reports them as skipped.
 function completed(skipped: number) {
@@ -110,7 +186,26 @@ async function copy() {
         <p>{{ t.shareSafariRequired(publicMode) }}</p>
         <p>{{ t.shareCopyAlternative }}</p>
       </template>
+      <p v-if="publishError" role="alert">{{ publishError }}</p>
+      <p v-if="astraStatus" role="status">{{ astraStatus }}</p>
+      <form v-if="astraLoginOpen" class="share-actions" @submit.prevent="signInToAstra">
+        <label>Логин AstraStore <input v-model="astraUsername" autocomplete="username" required /></label>
+        <label>Пароль AstraStore <input v-model="astraPassword" type="password" autocomplete="current-password" required /></label>
+        <button type="submit" :disabled="signingIn" :aria-busy="signingIn">Войти в AstraStore</button>
+      </form>
+      <p v-if="astraDraftUrl" role="status">
+        <a :href="astraDraftUrl" target="_blank" rel="noopener noreferrer">Открыть форму в AstraStore</a>
+      </p>
       <div class="share-actions">
+        <button
+          v-if="!publicMode && share.count === 1"
+          class="wide"
+          :disabled="publishing || signingIn"
+          :aria-busy="publishing"
+          @click="publishToAstra"
+        >
+          {{ publishing ? 'Подготовка…' : 'Отправить в AstraStore' }}
+        </button>
         <a
           v-if="canInstall"
           class="button wide"
